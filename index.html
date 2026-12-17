@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#050b13">
+<title>REALITY STRIKE AR</title>
+<style>
+:root{--cyan:#67edff;--blue:#00b9df;--panel:rgba(3,13,23,.72);--line:rgba(103,237,255,.42)}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#03080e;color:#e9fbff;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;touch-action:manipulation}
+#camera{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:radial-gradient(ellipse at center,#172a39,#03080e 70%);display:none}
+#fallback{position:absolute;inset:0;background:radial-gradient(circle at 50% 42%,#18384b 0,#091824 36%,#03080e 78%);overflow:hidden}
+#fallback:before{content:"";position:absolute;inset:0;background:linear-gradient(transparent 94%,rgba(103,237,255,.08) 95%),linear-gradient(90deg,transparent 94%,rgba(103,237,255,.08) 95%);background-size:38px 38px;transform:perspective(400px) rotateX(58deg) scale(1.8);transform-origin:bottom;opacity:.4}
+#app{position:absolute;inset:0;display:flex;flex-direction:column;pointer-events:none}
+header{padding:calc(env(safe-area-inset-top) + 12px) 16px 8px;text-align:center;text-shadow:0 0 14px #00c9ef}
+.brand{font-size:clamp(20px,5vw,28px);font-weight:950;letter-spacing:4px;color:var(--cyan)}
+.sub{font-size:9px;letter-spacing:2.3px;color:#c0eaf2;margin-top:2px}
+.hud{margin:12px 12px 0;padding:11px 8px;display:flex;justify-content:space-around;gap:5px;background:var(--panel);border:1px solid var(--line);border-radius:13px;backdrop-filter:blur(8px)}
+.stat{text-align:center;min-width:0}.stat small{display:block;color:#85b8c5;font-size:9px;font-weight:800;letter-spacing:1px}.stat strong{font-size:18px;letter-spacing:.5px}
+#status{align-self:center;margin-top:12px;padding:7px 12px;border:1px solid var(--line);border-radius:20px;background:var(--panel);color:var(--cyan);font-size:10px;font-weight:800;letter-spacing:1px;text-align:center}
+#arena{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.target{position:absolute;width:76px;height:76px;transform:translate(-50%,-50%);pointer-events:auto;display:grid;place-items:center;filter:drop-shadow(0 0 12px #00cfff);animation:float 2.8s ease-in-out infinite;cursor:crosshair}
+.target svg{width:100%;height:100%;overflow:visible}
+.target .label{position:absolute;top:76px;white-space:nowrap;color:#aaf7ff;font-size:9px;font-weight:900;letter-spacing:1px;text-shadow:0 0 8px #00bde9}
+@keyframes float{0%,100%{margin-top:0}50%{margin-top:-10px}}
+#reticle{position:absolute;left:50%;top:50%;width:46px;height:46px;transform:translate(-50%,-50%);border:1px solid rgba(111,240,255,.8);border-radius:50%;box-shadow:0 0 15px #00b9df}
+#reticle:before,#reticle:after{content:"";position:absolute;background:var(--cyan);opacity:.85}
+#reticle:before{width:68px;height:1px;left:-12px;top:22px}#reticle:after{height:68px;width:1px;top:-12px;left:22px}
+#bottom{position:absolute;bottom:calc(env(safe-area-inset-bottom) + 16px);left:0;right:0;padding:0 16px;display:flex;flex-direction:column;align-items:center;gap:9px;pointer-events:auto}
+.controls{display:flex;gap:10px;width:100%;max-width:440px}
+button{border:0;border-radius:13px;padding:15px 16px;font-weight:900;letter-spacing:1px;color:white;background:linear-gradient(135deg,#00a9c7,#00647f);box-shadow:0 5px 22px rgba(0,186,220,.22);font-size:14px}
+button:disabled{opacity:.45}#fire{flex:1;font-size:19px}#restart{background:#142a38;border:1px solid var(--line)}
+#hint{font-size:10px;color:#d0e8ed;text-align:center;text-shadow:0 1px 5px #000;max-width:420px}
+#start,#end{position:absolute;inset:0;background:rgba(1,7,13,.88);display:flex;align-items:center;justify-content:center;padding:24px;z-index:10}
+.card{width:min(100%,390px);padding:25px 20px;border:1px solid var(--line);border-radius:20px;background:linear-gradient(155deg,rgba(12,38,53,.97),rgba(3,10,18,.97));text-align:center;box-shadow:0 0 45px rgba(0,190,230,.14)}
+.card h1{font-size:25px;letter-spacing:2px;color:var(--cyan);margin:0 0 8px}.card p{color:#c1d9df;font-size:13px;line-height:1.55}
+.card button{width:100%;margin-top:8px}.small{font-size:10px!important;color:#91aeb7!important}
+#end{display:none;z-index:11}
+.flash{position:absolute;inset:0;background:#9af6ff;opacity:0;pointer-events:none;z-index:5}
+.flash.on{animation:flash .18s ease-out}@keyframes flash{0%{opacity:.35}100%{opacity:0}}
+</style>
+</head>
+<body>
+<video id="camera" autoplay playsinline muted></video>
+<div id="fallback"></div>
+<div id="arena"></div>
+<div id="reticle"></div>
+<div class="flash" id="flash"></div>
+<div id="app">
+<header><div class="brand">REALITY STRIKE</div><div class="sub">AUGMENTED REALITY // SECTOR 01</div></header>
+<div class="hud">
+ <div class="stat"><small>SCORE</small><strong id="score">0000</strong></div>
+ <div class="stat"><small>DRONES</small><strong id="left">06</strong></div>
+ <div class="stat"><small>TIME</small><strong id="time">01:00</strong></div>
+ <div class="stat"><small>ACCURACY</small><strong id="accuracy">—</strong></div>
+</div>
+<div id="status">READY TO DEPLOY</div>
+</div>
+<div id="bottom">
+ <div class="controls"><button id="fire" disabled>◎ &nbsp; FIRE</button><button id="restart">RESTART</button></div>
+ <div id="hint">Allow camera access, then tap the drones. Stay in a clear, safe place.</div>
+</div>
+<div id="start"><div class="card">
+ <h1>REALITY STRIKE AR</h1>
+ <p>Enter a virtual sci-fi target mission. Your camera becomes the game view. Find the drones and tap to fire virtual energy shots.</p>
+ <button id="startBtn">ACTIVATE CAMERA & START</button>
+ <p class="small">Camera permission is used only to display the live view. No video is recorded or uploaded by this game.</p>
+ <p class="small">Best on Android Chrome over HTTPS. If camera access is unavailable, a simulated training scene will launch.</p>
+</div></div>
+<div id="end"><div class="card">
+ <h1>MISSION COMPLETE</h1><p id="finalScore">FINAL SCORE: 0000</p><p id="finalStats"></p>
+ <button id="again">PLAY AGAIN</button>
+</div></div>
+<script>
+const $=id=>document.getElementById(id);
+const video=$('camera'), fallback=$('fallback'), arena=$('arena');
+let score=0, shots=0, hits=0, time=60, running=false, timer=null, targets=[], orient={yaw:0,pitch:0}, sensorReady=false, stream=null;
+const droneSvg=`<svg viewBox="0 0 100 100" aria-hidden="true">
+<defs><radialGradient id="g"><stop stop-color="#e8ffff"/><stop offset=".28" stop-color="#53efff"/><stop offset="1" stop-color="#087caa"/></radialGradient></defs>
+<circle cx="50" cy="50" r="35" fill="none" stroke="#61efff" stroke-width="2" opacity=".8"/>
+<circle cx="50" cy="50" r="25" fill="#092b3c" stroke="#b5fbff" stroke-width="2"/>
+<path d="M50 7 L57 27 L77 20 L70 41 L94 50 L70 59 L77 80 L57 73 L50 94 L43 73 L23 80 L30 59 L6 50 L30 41 L23 20 L43 27Z" fill="none" stroke="#27cce9" stroke-width="3"/>
+<circle cx="50" cy="50" r="12" fill="url(#g)"/><circle cx="50" cy="50" r="4" fill="white"/>
+</svg>`;
+function updateHud(){
+ $('score').textContent=String(score).padStart(4,'0');
+ $('left').textContent=String(targets.length).padStart(2,'0');
+ $('time').textContent=`${String(Math.floor(time/60)).padStart(2,'0')}:${String(time%60).padStart(2,'0')}`;
+ $('accuracy').textContent=shots?Math.round(hits/shots*100)+'%':'—';
+}
+function setStatus(s){$('status').textContent=s}
+function spawn(){
+ arena.innerHTML='';targets=[];
+ const w=innerWidth,h=innerHeight;
+ for(let i=0;i<6;i++){
+   const el=document.createElement('div');el.className='target';el.innerHTML=droneSvg+'<div class="label">HOSTILE DRONE</div>';
+   const angle=(i/6)*Math.PI*2;
+   const t={el,baseX:w*.5+Math.cos(angle)*(w*.27),baseY:h*.48+Math.sin(angle)*(h*.20),phase:Math.random()*6.28,alive:true};
+   el.addEventListener('click',()=>hit(t));
+   arena.appendChild(el);targets.push(t);
+ }
+ positionTargets();updateHud();
+}
+function positionTargets(){
+ const w=innerWidth,h=innerHeight;
+ targets.forEach(t=>{
+   if(!t.alive)return;
+   // Motion tracking adjusts the virtual field with phone orientation when sensor permission is available.
+   const dx=sensorReady?orient.yaw*1.1:0, dy=sensorReady?orient.pitch*.8:0;
+   const x=t.baseX-dx+(Math.sin(Date.now()/950+t.phase)*12);
+   const y=t.baseY+dy+(Math.cos(Date.now()/850+t.phase)*9);
+   t.el.style.left=Math.max(45,Math.min(w-45,x))+'px';
+   t.el.style.top=Math.max(150,Math.min(h-180,y))+'px';
+ });
+ requestAnimationFrame(positionTargets);
+}
+function hit(t){
+ if(!running||!t.alive)return;
+ t.alive=false;shots++;hits++;score+=100;
+ t.el.remove();targets=targets.filter(x=>x!==t);
+ $('flash').classList.remove('on');void $('flash').offsetWidth;$('flash').classList.add('on');
+ setStatus('DRONE DESTROYED  +100');updateHud();
+ if(!targets.length){setStatus('SECTOR CLEARED');finish();}
+}
+function miss(){
+ if(!running)return;
+ shots++;setStatus('SHOT MISSED • TRACK A DRONE');updateHud();
+}
+$('fire').addEventListener('click',()=>{
+ if(!running)return;
+ // FIRE button aims at the target closest to the centre reticle.
+ const cx=innerWidth/2,cy=innerHeight/2;
+ let nearest=null,best=Infinity;
+ targets.forEach(t=>{
+  const r=t.el.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,d=Math.hypot(x-cx,y-cy);
+  if(d<best){best=d;nearest=t;}
+ });
+ if(nearest&&best<115)hit(nearest);else miss();
+});
+function finish(){
+ running=false;clearInterval(timer);$('fire').disabled=true;
+ $('finalScore').textContent='FINAL SCORE: '+score;
+ $('finalStats').textContent=`Targets hit: ${hits} • Shots: ${shots} • Accuracy: ${shots?Math.round(hits/shots*100):0}%`;
+ $('end').style.display='flex';
+}
+function reset(){
+ clearInterval(timer);score=0;shots=0;hits=0;time=60;running=true;$('end').style.display='none';$('fire').disabled=false;
+ spawn();setStatus('DRONES DEPLOYED • AIM AND FIRE');updateHud();
+ timer=setInterval(()=>{if(!running)return;time--;updateHud();if(time<=0)finish();},1000);
+}
+async function startCamera(){
+ try{
+  if(!navigator.mediaDevices?.getUserMedia)throw new Error('Camera API unavailable');
+  stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
+  video.srcObject=stream;await video.play();video.style.display='block';fallback.style.display='none';
+  $('hint').textContent='Move your phone to look around. Tap a drone or use FIRE when it is near the centre.';
+ }catch(e){
+  video.style.display='none';fallback.style.display='block';
+  $('hint').textContent='Camera unavailable: running simulated training mode. Use HTTPS and allow camera access for the live view.';
+ }
+}
+function onOrientation(e){
+ if(typeof e.gamma==='number'&&typeof e.beta==='number'){
+   sensorReady=true;
+   // Relative angular motion from the initial device orientation, scaled for comfortable play.
+   orient.yaw=Math.max(-180,Math.min(180,(e.gamma||0)*2.1));
+   orient.pitch=Math.max(-120,Math.min(120,((e.beta||0)-45)*1.1));
+ }
+}
+$('startBtn').addEventListener('click',async()=>{
+ $('start').style.display='none';await startCamera();
+ if('DeviceOrientationEvent'in window){
+   try{
+    if(typeof DeviceOrientationEvent.requestPermission==='function'){
+      const permission=await DeviceOrientationEvent.requestPermission();if(permission==='granted')window.addEventListener('deviceorientation',onOrientation);
+    }else window.addEventListener('deviceorientation',onOrientation);
+   }catch(_){}
+ }
+ reset();
+});
+$('restart').addEventListener('click',()=>{if(running)reset();else{$('start').style.display='flex';}});
+$('again').addEventListener('click',reset);
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&running){setStatus('PAUSED • RETURN TO GAME');}});
+window.addEventListener('resize',()=>{targets.forEach((t,i)=>{t.baseX=innerWidth*(.18+(i%3)*.32);t.baseY=innerHeight*(.34+Math.floor(i/3)*.28);});});
+</script>
+</body>
+</html>
